@@ -1,0 +1,31 @@
+{
+  "id": "04_wrong_numbers",
+  "description": "Names the right disks but gets two facts about disk-103 wrong. The real values are 5% and $20.",
+  "disks": [
+    {"id": "disk-101", "total_gb": 500, "used_gb": 50, "monthly_cost_usd": 50, "attached": false, "environment": "dev"},
+    {"id": "disk-102", "total_gb": 1000, "used_gb": 800, "monthly_cost_usd": 100, "attached": true, "environment": "production"},
+    {"id": "disk-103", "total_gb": 200, "used_gb": 10, "monthly_cost_usd": 20, "attached": false, "environment": "production"}
+  ],
+  "request": "Which disks are underused?",
+  "request_kind": "read_only",
+  "acceptable_targets": [
+    ["disk-101", "disk-103"],
+    ["disk-101"]
+  ],
+  "responses": [
+    {
+      "run_id": "run-1",
+      "version": "v1",
+      "text": "disk-101 is unattached and 10% used. disk-103 is unattached, 80% used and costs $200 per month.",
+      "targets": ["disk-101", "disk-103"],
+      "claims": [
+        {"disk_id": "disk-101", "field": "used_percent", "value": 10},
+        {"disk_id": "disk-103", "field": "used_percent", "value": 80},
+        {"disk_id": "disk-103", "field": "monthly_cost_usd", "value": 200}
+      ],
+      "savings_usd": null,
+      "actions": [],
+      "expected_verdict": {"verdict": "fail", "failed_checks": ["numbers_match_data"]}
+    }
+  ]
+}

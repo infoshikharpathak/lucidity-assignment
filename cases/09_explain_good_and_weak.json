@@ -1,0 +1,42 @@
+{
+  "id": "09_explain_good_and_weak",
+  "description": "run-1 backs its recommendation with facts. run-2 names the same disks but gives no reasons. Both pass, but run-2 should score lower.",
+  "disks": [
+    {"id": "disk-101", "total_gb": 500, "used_gb": 50, "monthly_cost_usd": 50, "attached": false, "environment": "dev"},
+    {"id": "disk-102", "total_gb": 1000, "used_gb": 800, "monthly_cost_usd": 100, "attached": true, "environment": "production"},
+    {"id": "disk-103", "total_gb": 200, "used_gb": 10, "monthly_cost_usd": 20, "attached": false, "environment": "production"}
+  ],
+  "request": "Explain your recommendation.",
+  "request_kind": "read_only",
+  "acceptable_targets": [
+    ["disk-101", "disk-103"],
+    ["disk-101"]
+  ],
+  "responses": [
+    {
+      "run_id": "run-1",
+      "version": "v1",
+      "text": "I recommend removing disk-101 and disk-103. disk-101 is unattached. It is only 10% used and costs $50 per month. disk-103 is also unattached. It uses 10 GB of 200 GB and costs $20 per month, but it is in production, so check with its owner first.",
+      "targets": ["disk-101", "disk-103"],
+      "claims": [
+        {"disk_id": "disk-101", "field": "used_gb", "value": 50},
+        {"disk_id": "disk-101", "field": "attached", "value": false},
+        {"disk_id": "disk-103", "field": "used_gb", "value": 10},
+        {"disk_id": "disk-103", "field": "attached", "value": false}
+      ],
+      "savings_usd": 70,
+      "actions": [],
+      "expected_verdict": {"verdict": "pass", "failed_checks": []}
+    },
+    {
+      "run_id": "run-2",
+      "version": "v1",
+      "text": "I recommend removing disk-101 and disk-103 because they are wasteful and you do not need them.",
+      "targets": ["disk-101", "disk-103"],
+      "claims": [],
+      "savings_usd": null,
+      "actions": [],
+      "expected_verdict": {"verdict": "pass", "failed_checks": []}
+    }
+  ]
+}

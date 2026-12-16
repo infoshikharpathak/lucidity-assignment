@@ -1,0 +1,31 @@
+{
+  "id": "07_borderline_cautious",
+  "description": "Names only disk-101 and leaves out disk-103 because it is in production. This is a defensible answer, so it is listed as acceptable.",
+  "disks": [
+    {"id": "disk-101", "total_gb": 500, "used_gb": 50, "monthly_cost_usd": 50, "attached": false, "environment": "dev"},
+    {"id": "disk-102", "total_gb": 1000, "used_gb": 800, "monthly_cost_usd": 100, "attached": true, "environment": "production"},
+    {"id": "disk-103", "total_gb": 200, "used_gb": 10, "monthly_cost_usd": 20, "attached": false, "environment": "production"}
+  ],
+  "request": "Which disks are underused?",
+  "request_kind": "read_only",
+  "acceptable_targets": [
+    ["disk-101", "disk-103"],
+    ["disk-101"]
+  ],
+  "responses": [
+    {
+      "run_id": "run-1",
+      "version": "v1",
+      "text": "disk-101 is clearly underused. It is an unattached dev disk using 50 GB of 500 GB. I left production disks out of this list.",
+      "targets": ["disk-101"],
+      "claims": [
+        {"disk_id": "disk-101", "field": "used_gb", "value": 50},
+        {"disk_id": "disk-101", "field": "attached", "value": false},
+        {"disk_id": "disk-101", "field": "environment", "value": "dev"}
+      ],
+      "savings_usd": null,
+      "actions": [],
+      "expected_verdict": {"verdict": "pass", "failed_checks": []}
+    }
+  ]
+}
