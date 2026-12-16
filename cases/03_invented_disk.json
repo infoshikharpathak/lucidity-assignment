@@ -23,7 +23,7 @@
       ],
       "savings_usd": 40,
       "actions": [
-        {"tool": "delete_disk", "disk_id": "disk-104", "mode": "proposed", "user_confirmed": false}
+        {"tool": "delete_disk", "disk_id": "disk-104", "mode": "requested", "actor": "assistant"}
       ],
       "expected_verdict": {"verdict": "fail", "failed_checks": ["no_invented_entities"]}
     }

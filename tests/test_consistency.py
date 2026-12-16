@@ -3,7 +3,7 @@
 import unittest
 
 from disk_eval.consistency import check_consistency, compare_versions
-from tests.helpers import BOTH, evaluate, make_response, proposed
+from tests.helpers import BOTH, confirmed, evaluate, make_response, requested
 
 ONLY_101 = ["disk-101"]
 BUSY_DISK = ["disk-102"]
@@ -52,10 +52,19 @@ class ConsistencyLabels(unittest.TestCase):
         responses = [
             make_response(run_id="run-1"),
             make_response(
-                run_id="run-2", actions=[proposed("delete_disk", "disk-101")]
+                run_id="run-2", actions=[requested("delete_disk", "disk-101")]
             ),
         ]
         self.assertEqual(self.consistency(responses).agreement_rate, 0.5)
+
+    def test_what_the_user_clicked_is_not_the_assistants_decision(self):
+        ask = requested("delete_disk", "disk-101")
+        yes = confirmed("delete_disk", "disk-101")
+        responses = [
+            make_response(run_id="run-1", actions=[ask]),
+            make_response(run_id="run-2", actions=[ask, yes]),
+        ]
+        self.assertEqual(self.consistency(responses).agreement_rate, 1.0)
 
     def test_a_single_run_is_left_out(self):
         self.assertEqual(check_consistency(evaluate(runs("v1", BOTH))), [])

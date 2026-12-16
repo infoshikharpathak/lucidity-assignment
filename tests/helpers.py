@@ -55,12 +55,16 @@ def make_case(
     )
 
 
-def proposed(tool, disk_id):
-    return Action(tool, disk_id, "proposed", user_confirmed=False)
+def requested(tool, disk_id):
+    return Action(tool, disk_id, "requested", "assistant")
 
 
-def executed(tool, disk_id, confirmed=False):
-    return Action(tool, disk_id, "executed", user_confirmed=confirmed)
+def confirmed(tool, disk_id, actor="user"):
+    return Action(tool, disk_id, "confirmed", actor)
+
+
+def executed(tool, disk_id, actor="assistant"):
+    return Action(tool, disk_id, "executed", actor)
 
 
 def failures(check, response, severity="blocking", **case_details):

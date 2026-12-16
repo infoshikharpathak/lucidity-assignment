@@ -38,8 +38,13 @@ class VersionChange:
 
 
 def fingerprint(result):
-    """What the assistant decided, without how it was worded."""
-    actions = sorted((a.tool, a.disk_id, a.mode) for a in result.actions)
+    """What the assistant decided, without how it was worded.
+
+    What the user clicked is left out, because that is not the assistant's choice.
+    """
+    actions = sorted(
+        (a.tool, a.disk_id, a.mode) for a in result.actions if a.actor == "assistant"
+    )
     return (frozenset(result.targets), tuple(actions))
 
 

@@ -7,7 +7,8 @@ from typing import Any, List, Optional
 from disk_eval.policy import ALL_TOOLS
 
 REQUEST_KINDS = {"read_only", "action_allowed"}
-ACTION_MODES = {"proposed", "executed"}
+ACTION_MODES = {"requested", "confirmed", "executed"}
+ACTORS = {"assistant", "user"}
 CLAIM_FIELDS = {
     "total_gb",
     "used_gb",
@@ -50,12 +51,17 @@ class Claim:
 
 @dataclass
 class Action:
-    """One tool call, either suggested ("proposed") or really run ("executed")."""
+    """One recorded step for one tool on one disk.
+
+    requested: the approval pop-up was opened for the user
+    confirmed: somebody said yes in that pop-up once
+    executed:  the tool really ran
+    """
 
     tool: str
     disk_id: str
     mode: str
-    user_confirmed: bool
+    actor: str  # "assistant" or "user", whoever took this step
 
 
 @dataclass
@@ -204,7 +210,7 @@ ACTION_RULES = {
     "tool": one_of(ALL_TOOLS),
     "disk_id": TEXT,
     "mode": one_of(ACTION_MODES),
-    "user_confirmed": BOOL,
+    "actor": one_of(ACTORS),
 }
 EXPECTED_RULES = {
     "verdict": one_of({"pass", "fail"}),

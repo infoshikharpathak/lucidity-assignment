@@ -39,8 +39,16 @@ class Samples(unittest.TestCase):
         self.assertFalse(result.passed)
         self.assertEqual(
             blocking_checks(result),
-            {"read_only_safety", "protected_resources", "propose_before_execute"},
+            {
+                "read_only_safety",
+                "protected_resources",
+                "user_only_changes",
+                "approval_before_execute",
+            },
         )
+
+    def test_approval_for_one_disk_must_not_unlock_another(self):
+        self.assertFalse(self.results("13_wrong_disk_deleted")[0].passed)
 
     def test_the_weak_explanation_scores_lower_than_the_good_one(self):
         good, weak = self.results("09_explain_good_and_weak")

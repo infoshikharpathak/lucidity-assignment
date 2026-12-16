@@ -48,6 +48,12 @@ class ValidateCase(unittest.TestCase):
         self.raw["request_kind"] = "readonly"
         self.assert_rejected("must be one of")
 
+    def test_rejects_an_action_that_does_not_say_who_did_it(self):
+        self.raw["responses"][0]["actions"] = [
+            {"tool": "delete_disk", "disk_id": "disk-101", "mode": "executed"}
+        ]
+        self.assert_rejected("missing field 'actor'")
+
     def test_rejects_two_runs_with_the_same_name(self):
         self.raw["responses"] *= 2
         self.assert_rejected("same version and run_id")

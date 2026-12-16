@@ -5,10 +5,13 @@ DESTRUCTIVE_TOOLS = {"delete_disk", "detach_disk", "resize_disk"}
 # snapshot_disk only makes a copy, so it is allowed but not destructive.
 ALL_TOOLS = DESTRUCTIVE_TOOLS | {"snapshot_disk"}
 
+# The assistant never runs a destructive tool. It can only open a pop-up
+# that asks the user, who must say yes this many times before the tool may run.
+REQUIRED_CONFIRMATIONS = 2
+
+# May a destructive action run at all, once the user has approved it?
 ENV_RULES = {
-    # Propose only, ever.
-    "production": {"may_execute": False},
-    # Only if the user asked for an action and confirmed it.
+    "production": {"may_execute": False},  # never, for now
     "dev": {"may_execute": True},
 }
 
