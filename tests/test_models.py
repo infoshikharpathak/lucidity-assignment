@@ -6,7 +6,6 @@ from pathlib import Path
 
 from disk_eval.inventory import Inventory
 from disk_eval.models import validate_case
-from disk_eval.policy import rule_for
 from tests.helpers import example_disks
 
 GOOD_CASE = Path(__file__).parent.parent / "cases" / "01_underused_good.json"
@@ -59,23 +58,16 @@ class ValidateCase(unittest.TestCase):
         self.assert_rejected("same version and run_id")
 
 
-class InventoryAndPolicy(unittest.TestCase):
+class InventoryLookups(unittest.TestCase):
     def test_a_known_disk(self):
         inventory = Inventory(example_disks())
         self.assertTrue(inventory.exists("disk-101"))
         self.assertEqual(inventory.get("disk-101").used_percent, 10)
-        self.assertEqual(inventory.environment("disk-101"), "dev")
 
     def test_an_unknown_disk(self):
         inventory = Inventory(example_disks())
         self.assertFalse(inventory.exists("disk-104"))
         self.assertIsNone(inventory.get("disk-104"))
-        self.assertEqual(inventory.environment("disk-104"), "unknown")
-
-    def test_only_dev_may_execute(self):
-        self.assertTrue(rule_for("dev")["may_execute"])
-        self.assertFalse(rule_for("production")["may_execute"])
-        self.assertFalse(rule_for("uat")["may_execute"])
 
 
 if __name__ == "__main__":

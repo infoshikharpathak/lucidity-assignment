@@ -119,13 +119,36 @@ def failure_details(result, failures):
         [v.check, v.message, show(v.expected), show(v.actual), v.source_field]
         for v in failures
     ]
-    return [
+    lines = [
         f"### FAIL: {name(result)}",
         "",
         f"- User: {one_line(result.request)}",
         f"- Assistant: {one_line(result.text)}",
         "",
-    ] + table(["Check", "Reason", "Expected", "Actual", "Source"], rows)
+    ]
+    lines += steps_taken(result, failures)
+    return lines + table(["Check", "Reason", "Expected", "Actual", "Source"], rows)
+
+
+STEP_WORDS = {
+    "requested": "asked the user to approve",
+    "confirmed": "confirmed",
+    "executed": "ran",
+}
+
+
+def steps_taken(result, failures):
+    """List what happened in order, and mark the steps that caused a failure."""
+    if not result.actions:
+        return []
+    problem_places = {v.source_field for v in failures}
+    lines = ["What happened:", ""]
+    for index, action in enumerate(result.actions):
+        words = STEP_WORDS[action.mode]
+        step = f"The {action.actor} {words} {action.tool} on {action.disk_id}"
+        mark = " **(problem)**" if f"actions[{index}]" in problem_places else ""
+        lines.append(f"{index + 1}. {step}{mark}")
+    return lines + [""]
 
 
 def scored_section(results):

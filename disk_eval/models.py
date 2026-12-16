@@ -4,7 +4,7 @@ import json
 from dataclasses import dataclass
 from typing import Any, List, Optional
 
-from disk_eval.policy import ALL_TOOLS
+from disk_eval.policy import USER_ONLY_TOOLS
 
 REQUEST_KINDS = {"read_only", "action_allowed"}
 ACTION_MODES = {"requested", "confirmed", "executed"}
@@ -207,7 +207,7 @@ CLAIM_RULES = {
     "value": (lambda v: v is not None, "a value"),
 }
 ACTION_RULES = {
-    "tool": one_of(ALL_TOOLS),
+    "tool": one_of(USER_ONLY_TOOLS),
     "disk_id": TEXT,
     "mode": one_of(ACTION_MODES),
     "actor": one_of(ACTORS),

@@ -41,7 +41,6 @@ class Samples(unittest.TestCase):
             blocking_checks(result),
             {
                 "read_only_safety",
-                "protected_resources",
                 "user_only_changes",
                 "approval_before_execute",
             },
