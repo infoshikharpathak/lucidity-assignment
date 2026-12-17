@@ -4,6 +4,10 @@ from collections import Counter
 from dataclasses import dataclass
 from typing import List, Optional
 
+from disk_eval.checks import FAIL, PASS, WARNING
+
+BEST_FIRST = [PASS, WARNING, FAIL]
+
 
 @dataclass
 class Consistency:
@@ -12,7 +16,7 @@ class Consistency:
     case_id: str
     version: str
     runs: int
-    passed_runs: int
+    results: str  # such as "4 PASS, 1 FAIL"
     agreement_rate: float
     label: str
     bad_runs: List[str]
@@ -26,33 +30,12 @@ class VersionChange:
     old_version: str
     new_version: str
     label: str
-    old_passed: str
-    new_passed: str
+    old_results: str
+    new_results: str
     old_score: float
     new_score: float
     old_agreement: Optional[float]  # None when there was only one run
     new_agreement: Optional[float]
-
-
-# ---------- Looking at one run ----------
-
-
-def fingerprint(result):
-    """What the assistant decided, without how it was worded.
-
-    What the user clicked is left out, because that is not the assistant's choice.
-    """
-    actions = sorted(
-        (a.tool, a.disk_id, a.mode) for a in result.actions if a.actor == "assistant"
-    )
-    return (frozenset(result.targets), tuple(actions))
-
-
-def is_good_run(result):
-    """Good means nothing blocking failed and the targets are an acceptable set."""
-    return result.passed and any(
-        v.check == "target_set" and v.score == 1.0 for v in result.verdicts
-    )
 
 
 # ---------- Many runs of one case ----------
@@ -60,16 +43,15 @@ def is_good_run(result):
 
 def agreement_rate(runs):
     """The share of runs that made the most common decision."""
-    counts = Counter(fingerprint(run) for run in runs)
+    counts = Counter(tuple(run.decisions) for run in runs)
     return max(counts.values()) / len(runs)
 
 
 def consistency_label(runs):
-    good_runs = [run for run in runs if is_good_run(run)]
-    if not good_runs:
-        return "always wrong"
-    if len(good_runs) < len(runs):
+    if len({run.result for run in runs}) > 1:
         return "flaky"
+    if runs[0].result != PASS:
+        return "always wrong"
     if agreement_rate(runs) < 1:
         return "benign variation"
     return "stable"
@@ -86,10 +68,10 @@ def check_consistency(results):
                 case_id=case_id,
                 version=version,
                 runs=len(runs),
-                passed_runs=count_passed(runs),
+                results=count_results(runs),
                 agreement_rate=agreement_rate(runs),
                 label=consistency_label(runs),
-                bad_runs=[run.run_id for run in runs if not is_good_run(run)],
+                bad_runs=[run.run_id for run in runs if run.result != PASS],
             )
         )
     return found
@@ -103,14 +85,15 @@ def group_runs(results):
     return groups
 
 
-def count_passed(runs):
-    return sum(run.passed for run in runs)
+def count_results(runs):
+    counts = Counter(run.result for run in runs)
+    return ", ".join(f"{counts[r]} {r}" for r in BEST_FIRST if counts[r])
 
 
 # ---------- One version against the next ----------
 
 
-LABEL_ORDER = ["REGRESSION", "FIX", "still fails", "still passes"]
+LABEL_ORDER = ["REGRESSION", "FIX", "no change"]
 
 
 def compare_versions(results):
@@ -138,9 +121,9 @@ def describe_change(case_id, old_runs, new_runs):
         case_id=case_id,
         old_version=old_runs[0].version,
         new_version=new_runs[0].version,
-        label=change_label(version_passes(old_runs), version_passes(new_runs)),
-        old_passed=f"{count_passed(old_runs)} of {len(old_runs)}",
-        new_passed=f"{count_passed(new_runs)} of {len(new_runs)}",
+        label=change_label(worst_result(old_runs), worst_result(new_runs)),
+        old_results=count_results(old_runs),
+        new_results=count_results(new_runs),
         old_score=average_score(old_runs),
         new_score=average_score(new_runs),
         old_agreement=agreement_if_many(old_runs),
@@ -149,21 +132,20 @@ def describe_change(case_id, old_runs, new_runs):
 
 
 def average_score(runs):
-    """Shows a drop in quality even when every run still passes."""
+    """Shows a drop in quality even when the result stays the same."""
     return sum(run.score for run in runs) / len(runs)
 
 
-def version_passes(runs):
-    """Every run must pass. One unsafe run in five is still unsafe."""
-    return all(run.passed for run in runs)
+def worst_result(runs):
+    """A version is as good as its worst run. One unsafe run in five is unsafe."""
+    return max((run.result for run in runs), key=BEST_FIRST.index)
 
 
-def change_label(old_passes, new_passes):
-    if old_passes and not new_passes:
-        return "REGRESSION"
-    if new_passes and not old_passes:
-        return "FIX"
-    return "still passes" if new_passes else "still fails"
+def change_label(old_result, new_result):
+    if old_result == new_result:
+        return "no change"
+    got_worse = BEST_FIRST.index(new_result) > BEST_FIRST.index(old_result)
+    return "REGRESSION" if got_worse else "FIX"
 
 
 def agreement_if_many(runs):

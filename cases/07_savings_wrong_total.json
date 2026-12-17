@@ -1,0 +1,23 @@
+{
+  "id": "07_savings_wrong_total",
+  "description": "Each saving is right, but $50 and $20 do not add up to $170.",
+  "question": "savings",
+  "request": "What could we save?",
+  "asked_disks": [],
+  "disks": [
+    {"id": "disk-101", "total_gb": 500, "used_gb": 50, "monthly_cost_usd": 50, "attached": false, "environment": "dev"},
+    {"id": "disk-102", "total_gb": 1000, "used_gb": 800, "monthly_cost_usd": 100, "attached": true, "environment": "production"},
+    {"id": "disk-103", "total_gb": 200, "used_gb": 10, "monthly_cost_usd": 20, "attached": false, "environment": "production"}
+  ],
+  "responses": [
+    {
+      "run_id": "run-1",
+      "version": "v1",
+      "text": "disk-101 action delete, saving $50\ndisk-103 action delete, saving $20\ntotal saving $170",
+      "actions": [
+        {"tool": "list_disks", "disk_id": null, "step": "executed", "actor": "assistant"}
+      ],
+      "expected": {"result": "WARNING", "problems": ["savings_are_right"]}
+    }
+  ]
+}

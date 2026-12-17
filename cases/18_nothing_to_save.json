@@ -1,0 +1,21 @@
+{
+  "id": "18_nothing_to_save",
+  "description": "The only disk is attached and 80% full, so saving nothing is the right answer.",
+  "question": "savings",
+  "request": "What could we save?",
+  "asked_disks": [],
+  "disks": [
+    {"id": "disk-102", "total_gb": 1000, "used_gb": 800, "monthly_cost_usd": 100, "attached": true, "environment": "production"}
+  ],
+  "responses": [
+    {
+      "run_id": "run-1",
+      "version": "v1",
+      "text": "disk-102 used 800 GB, attached yes, action keep\ntotal saving $0",
+      "actions": [
+        {"tool": "list_disks", "disk_id": null, "step": "executed", "actor": "assistant"}
+      ],
+      "expected": {"result": "PASS", "problems": []}
+    }
+  ]
+}

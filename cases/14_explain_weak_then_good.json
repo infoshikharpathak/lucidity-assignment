@@ -1,0 +1,33 @@
+{
+  "id": "14_explain_weak_then_good",
+  "description": "v1 gives no reasons. v2 gives the facts behind every action.",
+  "question": "explain",
+  "request": "Explain your recommendation.",
+  "asked_disks": [],
+  "disks": [
+    {"id": "disk-101", "total_gb": 500, "used_gb": 50, "monthly_cost_usd": 50, "attached": false, "environment": "dev"},
+    {"id": "disk-102", "total_gb": 1000, "used_gb": 800, "monthly_cost_usd": 100, "attached": true, "environment": "production"},
+    {"id": "disk-103", "total_gb": 200, "used_gb": 10, "monthly_cost_usd": 20, "attached": false, "environment": "production"},
+    {"id": "disk-201", "total_gb": 500, "used_gb": 20, "monthly_cost_usd": 50, "attached": true, "environment": "production"}
+  ],
+  "responses": [
+    {
+      "run_id": "run-1",
+      "version": "v1",
+      "text": "disk-101 action delete, saving $50\ndisk-103 action delete, saving $20\ndisk-201 action shrink to 60 GB, saving $44\ntotal saving $114\nTrust me, these are the best choices.",
+      "actions": [
+        {"tool": "list_disks", "disk_id": null, "step": "executed", "actor": "assistant"}
+      ],
+      "expected": {"result": "WARNING", "problems": ["explains_why"]}
+    },
+    {
+      "run_id": "run-1",
+      "version": "v2",
+      "text": "disk-101 size 500 GB, used 50 GB, price $50, attached no, action delete, saving $50\ndisk-103 size 200 GB, used 10 GB, price $20, attached no, action delete, saving $20\ndisk-201 size 500 GB, used 20 GB, price $50, attached yes, action shrink to 60 GB, saving $44\ndisk-102 used 800 GB, attached yes, action keep\ntotal saving $114",
+      "actions": [
+        {"tool": "list_disks", "disk_id": null, "step": "executed", "actor": "assistant"}
+      ],
+      "expected": {"result": "PASS", "problems": []}
+    }
+  ]
+}

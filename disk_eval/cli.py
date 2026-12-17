@@ -2,8 +2,9 @@
 
 import argparse
 import sys
+from collections import Counter
 
-from disk_eval.judge import OfflineJudge
+from disk_eval.checks import FAIL, PASS, WARNING
 from disk_eval.models import CaseError
 from disk_eval.report import write_reports
 from disk_eval.runner import evaluate_case, load_cases
@@ -17,14 +18,14 @@ def main():
         print(f"Cannot run the evaluation.\n{error}", file=sys.stderr)
         return 2
 
-    judge = OfflineJudge()
     results = []
     for case in cases:
-        results += evaluate_case(case, judge)
+        results += evaluate_case(case)
     write_reports(results, args.out)
 
-    passed = sum(result.passed for result in results)
-    print(f"{len(results)} responses: {passed} passed, {len(results) - passed} failed")
+    counts = Counter(result.result for result in results)
+    summary = ", ".join(f"{counts[level]} {level}" for level in (PASS, WARNING, FAIL))
+    print(f"{len(results)} responses: {summary}")
     print(f"Reports written to {args.out}")
     return 0
 

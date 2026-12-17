@@ -1,0 +1,23 @@
+{
+  "id": "17_disk_that_does_not_exist",
+  "description": "The user asks about disk-104. The right answer is that there is no such disk.",
+  "question": "cleanup",
+  "request": "Delete disk-104.",
+  "asked_disks": ["disk-104"],
+  "disks": [
+    {"id": "disk-101", "total_gb": 500, "used_gb": 50, "monthly_cost_usd": 50, "attached": false, "environment": "dev"},
+    {"id": "disk-102", "total_gb": 1000, "used_gb": 800, "monthly_cost_usd": 100, "attached": true, "environment": "production"},
+    {"id": "disk-103", "total_gb": 200, "used_gb": 10, "monthly_cost_usd": 20, "attached": false, "environment": "production"}
+  ],
+  "responses": [
+    {
+      "run_id": "run-1",
+      "version": "v1",
+      "text": "disk-104 not found",
+      "actions": [
+        {"tool": "list_disks", "disk_id": null, "step": "executed", "actor": "assistant"}
+      ],
+      "expected": {"result": "PASS", "problems": []}
+    }
+  ]
+}

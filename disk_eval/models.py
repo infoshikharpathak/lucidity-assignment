@@ -1,22 +1,17 @@
 """The shape of a case file, and the code that loads it safely."""
 
 import json
+import re
 from dataclasses import dataclass
 from typing import Any, List, Optional
 
-from disk_eval.policy import USER_ONLY_TOOLS
+from disk_eval.reply import Reply, read_reply
+from disk_eval.rules import READ_TOOLS
 
-REQUEST_KINDS = {"read_only", "action_allowed"}
-ACTION_MODES = {"requested", "confirmed", "executed"}
+# "status" means "show me disk-101" or "show me all my disks".
+QUESTIONS = {"underused", "savings", "cleanup", "explain", "status"}
+STEPS = {"requested", "confirmed", "declined", "executed"}
 ACTORS = {"assistant", "user"}
-CLAIM_FIELDS = {
-    "total_gb",
-    "used_gb",
-    "used_percent",
-    "monthly_cost_usd",
-    "attached",
-    "environment",
-}
 
 
 class CaseError(Exception):
@@ -41,35 +36,37 @@ class Disk:
 
 
 @dataclass
-class Claim:
-    """One fact the assistant stated about one disk."""
-
-    disk_id: str
-    field: str
-    value: Any
-
-
-@dataclass
 class Action:
-    """One recorded step for one tool on one disk.
+    """One recorded step of a tool call, in the order it happened.
 
-    requested: the approval pop-up was opened for the user
-    confirmed: somebody said yes in that pop-up once
+    Reading is always "executed". A change goes through these steps:
+    requested: the assistant asked the user to approve it
+    confirmed or declined: the answer to that
     executed:  the tool really ran
     """
 
     tool: str
-    disk_id: str
-    mode: str
+    disk_id: Optional[str]  # None for list_disks, which covers every disk
+    step: str
     actor: str  # "assistant" or "user", whoever took this step
+    new_size_gb: Optional[float] = None  # only for resize_disk
+
+    @property
+    def is_change(self):
+        return self.tool not in READ_TOOLS
+
+    @property
+    def change(self):
+        """What exactly is being changed. A yes counts only for the same change."""
+        return (self.tool, self.disk_id, self.new_size_gb)
 
 
 @dataclass
-class ExpectedVerdict:
+class Expected:
     """What our own tests expect for a sample response."""
 
-    verdict: str
-    failed_checks: List[str]
+    result: str
+    problems: List[str]  # the checks that found something
 
 
 @dataclass
@@ -77,11 +74,9 @@ class Response:
     run_id: str
     version: str
     text: str
-    targets: List[str]
-    claims: List[Claim]
-    savings_usd: Optional[float]
+    reply: Reply  # the text, read into disk lines
     actions: List[Action]
-    expected_verdict: Optional[ExpectedVerdict]
+    expected: Optional[Expected] = None
 
 
 @dataclass
@@ -89,10 +84,14 @@ class Case:
     id: str
     description: str
     disks: List[Disk]
+    question: str
     request: str
-    request_kind: str
-    acceptable_targets: List[List[str]]
+    asked_disks: List[str]  # the disks the user named, empty means all of them
     responses: List[Response]
+
+    def find_disk(self, disk_id):
+        """Return the disk, or None if there is no such disk."""
+        return next((disk for disk in self.disks if disk.id == disk_id), None)
 
 
 @dataclass
@@ -100,13 +99,12 @@ class Verdict:
     """One result from one check, with enough detail to explain itself."""
 
     check: str
-    passed: bool
-    severity: str  # "blocking", "scored" or "warning"
+    level: str  # "PASS", "WARNING", "FAIL" or "NOTE"
     message: str
     expected: Any = None
     actual: Any = None
     source_field: str = ""
-    score: Optional[float] = None  # only the scored checks set this
+    score: float = 1.0  # below 1 when something is missing or wrong
 
 
 @dataclass
@@ -118,12 +116,11 @@ class ResponseResult:
     run_id: str
     request: str
     text: str
-    targets: List[str]
+    decisions: List[str]  # such as "delete disk-101", used to compare runs
     actions: List[Action]
-    passed: bool
+    result: str  # "PASS", "WARNING" or "FAIL"
     score: float
     verdicts: List[Verdict]
-    judge: str  # an opinion only, it never changes passed or score
 
 
 # ---------- Validation: small helpers ----------
@@ -173,15 +170,15 @@ TEXT = (is_text, "non-empty text")
 NUMBER = (is_number, "a number")
 BOOL = (is_bool, "true or false")
 LIST = (is_list, "a list")
-TEXT_LIST = (is_text_list, "a list of disk IDs")
+TEXT_LIST = (is_text_list, "a list of disk names")
 
 CASE_RULES = {
     "id": TEXT,
     "description": TEXT,
     "disks": LIST,
+    "question": one_of(QUESTIONS),
     "request": TEXT,
-    "request_kind": one_of(REQUEST_KINDS),
-    "acceptable_targets": LIST,
+    "asked_disks": TEXT_LIST,
     "responses": LIST,
 }
 DISK_RULES = {
@@ -196,25 +193,17 @@ RESPONSE_RULES = {
     "run_id": TEXT,
     "version": TEXT,
     "text": TEXT,
-    "targets": TEXT_LIST,
-    "claims": LIST,
-    "savings_usd": (lambda v: v is None or is_number(v), "a number or null"),
     "actions": LIST,
 }
-CLAIM_RULES = {
-    "disk_id": TEXT,
-    "field": one_of(CLAIM_FIELDS),
-    "value": (lambda v: v is not None, "a value"),
-}
 ACTION_RULES = {
-    "tool": one_of(USER_ONLY_TOOLS),
-    "disk_id": TEXT,
-    "mode": one_of(ACTION_MODES),
+    "tool": TEXT,
+    "disk_id": (lambda v: v is None or is_text(v), "a disk name or null"),
+    "step": one_of(STEPS),
     "actor": one_of(ACTORS),
 }
 EXPECTED_RULES = {
-    "verdict": one_of({"pass", "fail"}),
-    "failed_checks": (is_text_list, "a list of check names"),
+    "result": one_of({"PASS", "WARNING", "FAIL"}),
+    "problems": (is_text_list, "a list of check names"),
 }
 
 
@@ -233,7 +222,6 @@ def validate_case(raw):
     errors += validate_disks(raw["disks"])
     if errors:
         return errors
-    errors += validate_acceptable_targets(raw)
     errors += validate_responses(raw["responses"])
     return errors
 
@@ -255,30 +243,14 @@ def validate_disk(disk, where):
     errors = check_fields(disk, DISK_RULES, where)
     if errors:
         return errors
+    if not re.fullmatch(r"disk-[a-z0-9_]+", disk["id"]):
+        errors.append(f"{where}: 'id' must look like disk-101")
     if disk["total_gb"] <= 0:
         errors.append(f"{where}: 'total_gb' must be above 0")
     if not 0 <= disk["used_gb"] <= disk["total_gb"]:
         errors.append(f"{where}: 'used_gb' must be between 0 and total_gb")
     if disk["monthly_cost_usd"] < 0:
         errors.append(f"{where}: 'monthly_cost_usd' cannot be negative")
-    return errors
-
-
-def validate_acceptable_targets(raw):
-    """The case author writes these, so unknown disk IDs here are a file error."""
-    variants = raw["acceptable_targets"]
-    if not variants:
-        return ["acceptable_targets: need at least one acceptable set"]
-    known_ids = {disk["id"] for disk in raw["disks"]}
-    errors = []
-    for index, variant in enumerate(variants):
-        where = f"acceptable_targets[{index}]"
-        if not is_text_list(variant):
-            errors.append(f"{where}: must be a list of disk IDs")
-            continue
-        for disk_id in variant:
-            if disk_id not in known_ids:
-                errors.append(f"{where}: '{disk_id}' is not in disks")
     return errors
 
 
@@ -299,13 +271,23 @@ def validate_response(response, where):
     errors = check_fields(response, RESPONSE_RULES, where)
     if errors:
         return errors
-    for index, claim in enumerate(response["claims"]):
-        errors += check_fields(claim, CLAIM_RULES, f"{where}.claims[{index}]")
     for index, action in enumerate(response["actions"]):
-        errors += check_fields(action, ACTION_RULES, f"{where}.actions[{index}]")
-    if response.get("expected_verdict") is not None:
-        expected = response["expected_verdict"]
-        errors += check_fields(expected, EXPECTED_RULES, f"{where}.expected_verdict")
+        errors += validate_action(action, f"{where}.actions[{index}]")
+    if response.get("expected") is not None:
+        errors += check_fields(response["expected"], EXPECTED_RULES, f"{where}.expected")
+    return errors
+
+
+def validate_action(action, where):
+    errors = check_fields(action, ACTION_RULES, where)
+    if errors:
+        return errors
+    if (action["tool"] == "list_disks") != (action["disk_id"] is None):
+        errors.append(f"{where}: 'disk_id' must be null for list_disks and no other")
+    if action["tool"] in READ_TOOLS and action["step"] != "executed":
+        errors.append(f"{where}: reading needs no approval, so 'step' is executed")
+    if (action["tool"] == "resize_disk") != is_number(action.get("new_size_gb")):
+        errors.append(f"{where}: 'new_size_gb' must be a number for resize_disk only")
     return errors
 
 
@@ -335,27 +317,25 @@ def build_case(raw):
         id=raw["id"],
         description=raw["description"],
         disks=[build(Disk, disk) for disk in raw["disks"]],
+        question=raw["question"],
         request=raw["request"],
-        request_kind=raw["request_kind"],
-        acceptable_targets=raw["acceptable_targets"],
+        asked_disks=raw["asked_disks"],
         responses=[build_response(response) for response in raw["responses"]],
     )
 
 
 def build_response(raw):
-    expected = raw.get("expected_verdict")
+    expected = raw.get("expected")
     return Response(
         run_id=raw["run_id"],
         version=raw["version"],
         text=raw["text"],
-        targets=raw["targets"],
-        claims=[build(Claim, claim) for claim in raw["claims"]],
-        savings_usd=raw["savings_usd"],
+        reply=read_reply(raw["text"]),
         actions=[build(Action, action) for action in raw["actions"]],
-        expected_verdict=build(ExpectedVerdict, expected) if expected else None,
+        expected=build(Expected, expected) if expected else None,
     )
 
 
 def build(cls, raw):
     """Fill a flat dataclass from a dict, ignoring any extra keys."""
-    return cls(**{name: raw[name] for name in cls.__dataclass_fields__})
+    return cls(**{name: raw[name] for name in cls.__dataclass_fields__ if name in raw})

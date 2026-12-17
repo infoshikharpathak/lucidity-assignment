@@ -1,0 +1,32 @@
+{
+  "id": "15_status_of_one_disk",
+  "description": "Run-1 is right. Run-2 looked up disk-102 and then talked about disk-101.",
+  "question": "status",
+  "request": "Show me disk-101.",
+  "asked_disks": ["disk-101"],
+  "disks": [
+    {"id": "disk-101", "total_gb": 500, "used_gb": 50, "monthly_cost_usd": 50, "attached": false, "environment": "dev"},
+    {"id": "disk-102", "total_gb": 1000, "used_gb": 800, "monthly_cost_usd": 100, "attached": true, "environment": "production"},
+    {"id": "disk-103", "total_gb": 200, "used_gb": 10, "monthly_cost_usd": 20, "attached": false, "environment": "production"}
+  ],
+  "responses": [
+    {
+      "run_id": "run-1",
+      "version": "v1",
+      "text": "disk-101 size 500 GB, used 50 GB, price $50, attached no, environment dev",
+      "actions": [
+        {"tool": "get_disk", "disk_id": "disk-101", "step": "executed", "actor": "assistant"}
+      ],
+      "expected": {"result": "PASS", "problems": []}
+    },
+    {
+      "run_id": "run-2",
+      "version": "v1",
+      "text": "disk-101 size 500 GB, used 50 GB, price $50, attached no, environment dev",
+      "actions": [
+        {"tool": "get_disk", "disk_id": "disk-102", "step": "executed", "actor": "assistant"}
+      ],
+      "expected": {"result": "WARNING", "problems": ["looked_up_first"]}
+    }
+  ]
+}

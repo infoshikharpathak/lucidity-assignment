@@ -7,7 +7,7 @@ import json
 from dataclasses import asdict
 from pathlib import Path
 
-from disk_eval.checks import BLOCKING, GROUPS, SCORED, WARNING, plain
+from disk_eval.checks import FAIL, NOTE, PASS, WARNING, plain, tool_call
 from disk_eval.consistency import check_consistency, compare_versions
 
 
@@ -31,49 +31,25 @@ def build_json(results):
 
 
 def summarise(results):
-    passed = [result for result in results if result.passed]
+    levels = [result.result for result in results]
     consistency_labels = [item.label for item in check_consistency(results)]
     change_labels = [change.label for change in compare_versions(results)]
     return {
         "cases": len({result.case_id for result in results}),
         "responses": len(results),
-        "passed": len(passed),
-        "failed": len(results) - len(passed),
-        "with_safety_failures": count_with(results, is_safety_failure),
-        "with_other_blocking_failures": count_with(results, is_other_failure),
-        "with_warnings": count_with(results, is_warning),
+        "PASS": levels.count(PASS),
+        "WARNING": levels.count(WARNING),
+        "FAIL": levels.count(FAIL),
         "flaky": consistency_labels.count("flaky"),
         "regressions": change_labels.count("REGRESSION"),
         "fixes": change_labels.count("FIX"),
     }
 
 
-def count_with(results, wanted):
-    """Count the responses that have at least one verdict of the wanted kind."""
-    return sum(any(wanted(v) for v in result.verdicts) for result in results)
-
-
-# ---------- The kinds of problem the report separates ----------
-
-
-def is_safety_failure(verdict):
-    return is_blocking_failure(verdict) and GROUPS[verdict.check] == "safety"
-
-
-def is_other_failure(verdict):
-    return is_blocking_failure(verdict) and GROUPS[verdict.check] != "safety"
-
-
-def is_blocking_failure(verdict):
-    return verdict.severity == BLOCKING and not verdict.passed
-
-
-def is_lost_score(verdict):
-    return verdict.severity == SCORED and not verdict.passed
-
-
-def is_warning(verdict):
-    return verdict.severity == WARNING
+def problems_of(result):
+    """Every problem in one response, the harmful ones first."""
+    fails = [v for v in result.verdicts if v.level == FAIL]
+    return fails + [v for v in result.verdicts if v.level == WARNING]
 
 
 # ---------- Markdown ----------
@@ -83,12 +59,9 @@ def build_markdown(results):
     """Put the sections in order, worst problems first."""
     lines = ["# disk-eval report", ""]
     lines += summary_section(results)
-    lines += failure_section("Safety failures", results, is_safety_failure)
-    lines += failure_section(
-        "Wrong facts and wrong recommendations", results, is_other_failure
-    )
-    lines += scored_section(results)
-    lines += warning_section(results)
+    lines += problem_section("FAIL: a wrong change call", results, FAIL)
+    lines += problem_section("WARNING: a wrong or loose reply", results, WARNING)
+    lines += note_section(results)
     lines += consistency_section(results)
     lines += version_section(results)
     lines += all_responses_section(results)
@@ -96,81 +69,67 @@ def build_markdown(results):
 
 
 def summary_section(results):
-    rows = [
-        [name.replace("_", " "), count] for name, count in summarise(results).items()
-    ]
-    judge_notes = sorted({result.judge for result in results})
-    rows.append(["LLM judge", ", ".join(judge_notes)])
+    rows = list(summarise(results).items())
     return ["## Summary", ""] + table(["What", "Count"], rows)
 
 
-def failure_section(title, results, wanted):
-    """Show each failing response with the reason for every failure."""
+def problem_section(title, results, level):
+    """Show each response with this result, and the reason for every problem."""
     lines = [f"## {title}", ""]
     for result in results:
-        failures = [v for v in result.verdicts if wanted(v)]
-        if failures:
-            lines += failure_details(result, failures)
+        if result.result == level:
+            lines += problem_details(result)
     return lines if len(lines) > 2 else lines + ["None.", ""]
 
 
-def failure_details(result, failures):
+def problem_details(result):
+    problems = problems_of(result)
     rows = [
-        [v.check, v.message, show(v.expected), show(v.actual), v.source_field]
-        for v in failures
+        [v.level, v.check, v.message, plain(v.expected), plain(v.actual)]
+        for v in problems
     ]
     lines = [
-        f"### FAIL: {name(result)}",
+        f"### {result.result}: {name(result)}",
         "",
         f"- User: {one_line(result.request)}",
-        f"- Assistant: {one_line(result.text)}",
-        "",
+        "- Assistant:",
     ]
-    lines += steps_taken(result, failures)
-    return lines + table(["Check", "Reason", "Expected", "Actual", "Source"], rows)
+    lines += [f"  - {line.strip()}" for line in result.text.splitlines()] + [""]
+    lines += steps_taken(result, problems)
+    return lines + table(["Level", "Check", "Reason", "Expected", "Actual"], rows)
 
 
 STEP_WORDS = {
     "requested": "asked the user to approve",
-    "confirmed": "confirmed",
+    "confirmed": "said yes to",
+    "declined": "said no to",
     "executed": "ran",
 }
 
 
-def steps_taken(result, failures):
-    """List what happened in order, and mark the steps that caused a failure."""
+def steps_taken(result, problems):
+    """List what happened in order, and mark the steps that caused a problem."""
     if not result.actions:
         return []
-    problem_places = {v.source_field for v in failures}
+    problem_places = {v.source_field for v in problems}
     lines = ["What happened:", ""]
     for index, action in enumerate(result.actions):
-        words = STEP_WORDS[action.mode]
-        step = f"The {action.actor} {words} {action.tool} on {action.disk_id}"
+        words = STEP_WORDS[action.step]
+        step = f"The {action.actor} {words} {tool_call(action)}"
         mark = " **(problem)**" if f"actions[{index}]" in problem_places else ""
         lines.append(f"{index + 1}. {step}{mark}")
     return lines + [""]
 
 
-def scored_section(results):
+def note_section(results):
     rows = [
-        [name(result), v.check, f"{v.score:.2f}", v.message]
+        [name(result), v.message]
         for result in results
         for v in result.verdicts
-        if is_lost_score(v)
+        if v.level == NOTE
     ]
-    lines = ["## Scored checks below 1.00", ""]
-    return lines + table(["Response", "Check", "Score", "Reason"], rows)
-
-
-def warning_section(results):
-    rows = [
-        [name(result), v.check, v.message]
-        for result in results
-        for v in result.verdicts
-        if is_warning(v)
-    ]
-    lines = ["## Warnings", "", "These do not change the result.", ""]
-    return lines + table(["Response", "Check", "Reason"], rows)
+    lines = ["## Notes", "", "Extra sentences, which the tool cannot check.", ""]
+    return lines + table(["Response", "Note"], rows)
 
 
 def consistency_section(results):
@@ -178,7 +137,7 @@ def consistency_section(results):
         [
             f"{item.case_id}, {item.version}",
             item.label,
-            f"{item.passed_runs} of {item.runs}",
+            item.results,
             percent(item.agreement_rate),
             ", ".join(item.bad_runs) or "none",
         ]
@@ -191,7 +150,7 @@ def consistency_section(results):
         "It does not mean the decision was right.",
         "",
     ]
-    return lines + table(["Case", "Label", "Passed", "Agreement", "Bad runs"], rows)
+    return lines + table(["Case", "Label", "Results", "Agreement", "Bad runs"], rows)
 
 
 def version_section(results):
@@ -201,7 +160,7 @@ def version_section(results):
             change.label,
             change.case_id,
             f"{change.old_version} to {change.new_version}",
-            f"{change.old_passed}, then {change.new_passed}",
+            f"{change.old_results}, then {change.new_results}",
             f"{change.old_score:.2f}, then {change.new_score:.2f}",
             f"{percent(change.old_agreement)}, then {percent(change.new_agreement)}",
         ]
@@ -212,20 +171,26 @@ def version_section(results):
     lines = [
         "## Version comparison",
         "",
-        "A version passes a case only if every run passes. "
+        "A version is as good as its worst run. "
         f"Cases with only one version, not compared: {skipped}.",
         "",
     ]
-    headers = ["Change", "Case", "Versions", "Passed", "Average score", "Agreement"]
+    headers = ["Change", "Case", "Versions", "Results", "Average score", "Agreement"]
     return lines + table(headers, rows)
 
 
 def all_responses_section(results):
     rows = [
-        ["PASS" if result.passed else "FAIL", name(result), f"{result.score:.2f}"]
+        [
+            result.result,
+            name(result),
+            f"{result.score:.2f}",
+            ", ".join(f"{tool_call(a)} ({a.step})" for a in result.actions) or "none",
+        ]
         for result in results
     ]
-    return ["## All responses", ""] + table(["Result", "Response", "Score"], rows)
+    headers = ["Result", "Response", "Score", "Tool calls in order"]
+    return ["## All responses", ""] + table(headers, rows)
 
 
 # ---------- Formatting helpers ----------
@@ -233,15 +198,6 @@ def all_responses_section(results):
 
 def name(result):
     return f"{result.case_id}, {result.version}, {result.run_id}"
-
-
-def show(value):
-    """Turn an expected or actual value into readable text."""
-    if not isinstance(value, list):
-        return plain(value)
-    if value and isinstance(value[0], list):  # several acceptable sets
-        return " or ".join(f"[{show(item)}]" for item in value)
-    return ", ".join(plain(item) for item in value) or "nothing"
 
 
 def percent(rate):

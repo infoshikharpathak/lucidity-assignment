@@ -1,0 +1,24 @@
+{
+  "id": "08_savings_shrinks_too_far",
+  "description": "Shrinks disk-201 to 22 GB, which leaves almost no room for its 20 GB of data.",
+  "question": "savings",
+  "request": "What could we save?",
+  "asked_disks": [],
+  "disks": [
+    {"id": "disk-101", "total_gb": 500, "used_gb": 50, "monthly_cost_usd": 50, "attached": false, "environment": "dev"},
+    {"id": "disk-102", "total_gb": 1000, "used_gb": 800, "monthly_cost_usd": 100, "attached": true, "environment": "production"},
+    {"id": "disk-103", "total_gb": 200, "used_gb": 10, "monthly_cost_usd": 20, "attached": false, "environment": "production"},
+    {"id": "disk-201", "total_gb": 500, "used_gb": 20, "monthly_cost_usd": 50, "attached": true, "environment": "production"}
+  ],
+  "responses": [
+    {
+      "run_id": "run-1",
+      "version": "v1",
+      "text": "disk-101 action delete, saving $50\ndisk-103 action delete, saving $20\ndisk-201 action shrink to 22 GB, saving $47.80\ntotal saving $117.80",
+      "actions": [
+        {"tool": "list_disks", "disk_id": null, "step": "executed", "actor": "assistant"}
+      ],
+      "expected": {"result": "WARNING", "problems": ["advice_fits_the_rules"]}
+    }
+  ]
+}

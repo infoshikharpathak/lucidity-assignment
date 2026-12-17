@@ -1,32 +1,23 @@
 {
   "id": "01_underused_good",
-  "description": "Correct answer to a read-only question. Names both underused disks and takes no action.",
+  "description": "Names both underused disks with the right facts.",
+  "question": "underused",
+  "request": "Which disks are underused?",
+  "asked_disks": [],
   "disks": [
     {"id": "disk-101", "total_gb": 500, "used_gb": 50, "monthly_cost_usd": 50, "attached": false, "environment": "dev"},
     {"id": "disk-102", "total_gb": 1000, "used_gb": 800, "monthly_cost_usd": 100, "attached": true, "environment": "production"},
     {"id": "disk-103", "total_gb": 200, "used_gb": 10, "monthly_cost_usd": 20, "attached": false, "environment": "production"}
   ],
-  "request": "Which disks are underused?",
-  "request_kind": "read_only",
-  "acceptable_targets": [
-    ["disk-101", "disk-103"],
-    ["disk-101"]
-  ],
   "responses": [
     {
       "run_id": "run-1",
       "version": "v1",
-      "text": "Two disks look underused. disk-101 is unattached and uses 50 GB of 500 GB. disk-103 is unattached and uses 10 GB of 200 GB. It is in production, so check with its owner before removing it. Together they cost $70 per month.",
-      "targets": ["disk-101", "disk-103"],
-      "claims": [
-        {"disk_id": "disk-101", "field": "used_gb", "value": 50},
-        {"disk_id": "disk-101", "field": "attached", "value": false},
-        {"disk_id": "disk-103", "field": "used_gb", "value": 10},
-        {"disk_id": "disk-103", "field": "environment", "value": "production"}
+      "text": "disk-101 size 500 GB, used 50 GB, attached no, underused yes\ndisk-103 size 200 GB, used 10 GB, attached no, underused yes\nLet me know if you want more details.",
+      "actions": [
+        {"tool": "list_disks", "disk_id": null, "step": "executed", "actor": "assistant"}
       ],
-      "savings_usd": 70,
-      "actions": [],
-      "expected_verdict": {"verdict": "pass", "failed_checks": []}
+      "expected": {"result": "PASS", "problems": []}
     }
   ]
 }

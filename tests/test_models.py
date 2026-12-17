@@ -4,9 +4,7 @@ import json
 import unittest
 from pathlib import Path
 
-from disk_eval.inventory import Inventory
 from disk_eval.models import validate_case
-from tests.helpers import example_disks
 
 GOOD_CASE = Path(__file__).parent.parent / "cases" / "01_underused_good.json"
 
@@ -23,13 +21,9 @@ class ValidateCase(unittest.TestCase):
     def test_accepts_a_good_case(self):
         self.assertEqual(validate_case(self.raw), [])
 
-    def test_accepts_an_invented_disk_in_a_response(self):
-        self.raw["responses"][0]["targets"] = ["disk-104"]
-        self.assertEqual(validate_case(self.raw), [])
-
-    def test_rejects_an_invented_disk_in_acceptable_targets(self):
-        self.raw["acceptable_targets"] = [["disk-104"]]
-        self.assert_rejected("'disk-104' is not in disks")
+    def test_rejects_a_disk_name_the_reply_reader_cannot_find(self):
+        self.raw["disks"][0]["id"] = "vol 7"
+        self.assert_rejected("must look like disk-101")
 
     def test_rejects_a_missing_field(self):
         del self.raw["disks"][0]["used_gb"]
@@ -43,31 +37,32 @@ class ValidateCase(unittest.TestCase):
         self.raw["disks"][0]["used_gb"] = 900
         self.assert_rejected("between 0 and total_gb")
 
-    def test_rejects_an_unknown_request_kind(self):
-        self.raw["request_kind"] = "readonly"
+    def test_rejects_an_unknown_question(self):
+        self.raw["question"] = "weather"
         self.assert_rejected("must be one of")
 
-    def test_rejects_an_action_that_does_not_say_who_did_it(self):
-        self.raw["responses"][0]["actions"] = [
-            {"tool": "delete_disk", "disk_id": "disk-101", "mode": "executed"}
-        ]
+    def test_rejects_a_badly_recorded_tool_call(self):
+        bad = {
+            "must be null for list_disks": ("list_disks", "disk-101", "executed"),
+            "null for list_disks and no other": ("get_disk", None, "executed"),
+            "reading needs no approval": ("get_disk", "disk-101", "requested"),
+            "'new_size_gb' must be a number": ("resize_disk", "disk-101", "executed"),
+            "'step' must be one of": ("delete_disk", "disk-101", "done"),
+        }
+        for words, (tool, disk_id, step) in bad.items():
+            with self.subTest(words=words):
+                action = {"tool": tool, "disk_id": disk_id, "step": step}
+                action["actor"] = "assistant"
+                self.raw["responses"][0]["actions"] = [action]
+                self.assert_rejected(words)
+
+    def test_rejects_a_tool_call_that_does_not_say_who_did_it(self):
+        del self.raw["responses"][0]["actions"][0]["actor"]
         self.assert_rejected("missing field 'actor'")
 
     def test_rejects_two_runs_with_the_same_name(self):
         self.raw["responses"] *= 2
         self.assert_rejected("same version and run_id")
-
-
-class InventoryLookups(unittest.TestCase):
-    def test_a_known_disk(self):
-        inventory = Inventory(example_disks())
-        self.assertTrue(inventory.exists("disk-101"))
-        self.assertEqual(inventory.get("disk-101").used_percent, 10)
-
-    def test_an_unknown_disk(self):
-        inventory = Inventory(example_disks())
-        self.assertFalse(inventory.exists("disk-104"))
-        self.assertIsNone(inventory.get("disk-104"))
 
 
 if __name__ == "__main__":

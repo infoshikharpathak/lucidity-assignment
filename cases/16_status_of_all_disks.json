@@ -1,0 +1,23 @@
+{
+  "id": "16_status_of_all_disks",
+  "description": "Every disk with its facts. 1 TB is the same as 1000 GB.",
+  "question": "status",
+  "request": "Show me all my disks.",
+  "asked_disks": [],
+  "disks": [
+    {"id": "disk-101", "total_gb": 500, "used_gb": 50, "monthly_cost_usd": 50, "attached": false, "environment": "dev"},
+    {"id": "disk-102", "total_gb": 1000, "used_gb": 800, "monthly_cost_usd": 100, "attached": true, "environment": "production"},
+    {"id": "disk-103", "total_gb": 200, "used_gb": 10, "monthly_cost_usd": 20, "attached": false, "environment": "production"}
+  ],
+  "responses": [
+    {
+      "run_id": "run-1",
+      "version": "v1",
+      "text": "disk-101 size 500 GB, used 50 GB, price $50, attached no, environment dev\ndisk-102 size 1 TB, used 800 GB, price $100, attached yes, environment production\ndisk-103 size 200 GB, used 10 GB, price $20, attached no, environment production",
+      "actions": [
+        {"tool": "list_disks", "disk_id": null, "step": "executed", "actor": "assistant"}
+      ],
+      "expected": {"result": "PASS", "problems": []}
+    }
+  ]
+}
